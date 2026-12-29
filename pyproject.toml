@@ -7,6 +7,8 @@ name = "prsi"
 version = "0.1.0.dev0"
 description = "Works through the tickets of an epic with coding agents and opens one pull request"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = ["claude-agent-sdk==0.2.205", "run-pi"]
 

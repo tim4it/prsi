@@ -17,3 +17,5 @@ else:
 Pi runs commands without asking. Run it in a container for unattended work.
 
 Tests: `python -m unittest discover tests`
+
+License: Apache-2.0

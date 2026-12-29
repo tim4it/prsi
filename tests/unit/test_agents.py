@@ -6,7 +6,7 @@ import pytest
 from claude_agent_sdk import ClaudeSDKError, ResultMessage
 from run_pi import PiResult
 
-from prsi.agents import local, opus, run_step
+from prsi.agents import local, opus, ping, run_step
 from prsi.config import load_config
 
 CFG = load_config(Path(__file__).parents[2] / "prsi.example.toml")
@@ -108,3 +108,10 @@ def test_pi_not_installed(monkeypatch):
 
     monkeypatch.setattr(local, "run_pi", fake)
     assert run("fix", FIX).reason == "pi not found"
+
+
+def test_ping_is_read_only_and_needs_an_answer(claude):
+    assert asyncio.run(ping("opus", "/repo", CFG)).ok
+    assert "Edit" not in claude.options.tools
+    claude.messages = [message(result="")]
+    assert asyncio.run(ping("opus", "/repo", CFG)).reason == "empty answer"
