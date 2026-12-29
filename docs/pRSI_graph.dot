@@ -1,0 +1,197 @@
+digraph pRSI {
+  graph [rankdir=TB, splines=true, nodesep=0.45, ranksep=0.42, fontname="DejaVu Sans", fontsize=13,
+         label=<<b>pRSI · full flow</b>  —  R rounds · V branch checks · epic merge · one PR>, labelloc=t, pad=0.3, newrank=true];
+  node  [tooltip=" ", fontname="DejaVu Sans", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#64748b", margin="0.14,0.06"];
+  edge  [tooltip=" ", fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.3, arrowsize=0.7];
+
+  // ---------- legend + definitions ----------
+  KEY [group=spine, shape=plaintext, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="3" color="#94a3b8" bgcolor="#ffffff">
+      <tr><td colspan="2" align="left"><b>Lines</b></td><td width="18"></td><td align="left"><b>Definitions</b></td></tr>
+      <tr><td><font color="#111827" point-size="14"><b>━━━</b></font></td><td align="left">main flow</td><td></td><td align="left">Every agent step: NEW session · prompt + model (local / Claude) from prompts.json</td></tr>
+      <tr><td><font color="#475569">───</font></td><td align="left">alternative branch</td><td></td><td align="left">Target = goal written in the prompt · Gate = hard minimum checked by the orchestrator</td></tr>
+      <tr><td><font color="#2563eb">╌╌╌</font></td><td align="left">repeat / loop back</td><td></td><td align="left">Gates = tests pass · diff coverage ≥ gate · total coverage not lower · secret scan clean</td></tr>
+      <tr><td><font color="#dc2626">───</font></td><td align="left">failure / skip</td><td></td><td align="left">Every push runs the secret scan first · a hit blocks the push (no passwords / keys on any branch)</td></tr>
+      <tr><td><font color="#94a3b8">┄┄┄</font></td><td align="left">saved to state store</td><td></td><td align="left">K = max attempts per gate and per agent step · V = V₁ checks after build, V₂ after improve</td></tr>
+      <tr><td></td><td></td><td></td><td align="left">Integration tests: written in rounds (skipped), first run in the final step · hotspot = changed after last review</td></tr>
+      <tr><td></td><td></td><td></td><td align="left">Agent error / timeout / budget hit = failed attempt (counts toward K) · crash → resume from state store</td></tr>
+      <tr><td></td><td></td><td></td><td align="left">Open blocker / major finding, or a failed review → not READY · minor finding → review guide only</td></tr>
+      <tr><td></td><td></td><td></td><td align="left">Budget: per agent call + whole run, checked before each ticket · part is reserved for the final step</td></tr>
+    </table>>];
+
+  // ---------- Startup ----------
+  subgraph cluster_start {
+    tooltip="Startup"; label="Startup"; style="rounded,filled"; fillcolor="#f1f5f9"; color="#94a3b8"; fontsize=11;
+    S0  [group=spine, label="Open epic tickets\nfrom issue tracker", style="rounded,filled,bold", fillcolor="#e2e8f0"];
+    VAL [group=spine, label="valid start?\n≥ 1 ticket · R, V₁, V₂ ≥ 1\ntests pass on base branch", shape=diamond, fillcolor="#ffffff"];
+    STOP0 [label="STOP\nno tickets, bad config\nor base branch red", fillcolor="#fee2e2", color="#dc2626"];
+    S1  [group=spine, label="Sort tickets by priority"];
+    IC  [group=spine, label="Check 1 · tracker links\nblocked by an epic ticket or an\nunfinished ticket outside?", shape=diamond, fillcolor="#ffffff"];
+    AC  [group=spine, ordering=out, label="Check 2 · agent, read-only\nhidden dependency in\nticket descriptions?", shape=diamond, fillcolor="#f5f3ff"];
+    STOP1 [label="STOP\nreport linked tickets\nmove to later epic", fillcolor="#fee2e2", color="#dc2626"];
+    STOP2 [label="STOP\nreport pairs + evidence\nmove to later epic", fillcolor="#fee2e2", color="#dc2626"];
+    S2  [group=spine, label="Save ordered ticket list"];
+    { rank=same; S2; ST; }
+    ST  [label="State store · resumable\ntickets · branch · status · round\npart · v · findings · merges · cost", shape=cylinder, fillcolor="#ffffff"];
+  }
+
+  // ---------- Round control ----------
+  RD [group=spine, label="round r ≤ R\nand run budget left?\n(final step reserve kept)", shape=diamond, fillcolor="#ffffff"];
+  TK [group=spine, label="next ticket\nfrom ordered list?", shape=diamond, fillcolor="#ffffff"];
+  RN [label="r = r + 1"];
+  W  [group=spine, ordering=out, label="all plan\nparts done?", shape=diamond, fillcolor="#ffffff"];
+
+  subgraph cluster_r1 {
+    tooltip="Build · round 1, later rounds if parts are open"; label="Build · round 1, later rounds if parts are open"; style="rounded,filled"; fillcolor="#eff6ff"; color="#93c5fd"; fontsize=11;
+    B1 [label="1 · Create or reuse branch\nfeature/PROJ-123-name\nsave ticket → branch", fillcolor="#dbeafe", color="#2563eb"];
+    PL [label="2 · Plan ticket in parts (or reuse plan)\neach: implementation + tests\ntarget diff coverage ~95%", fillcolor="#dbeafe", color="#2563eb"];
+    PC [label="3 · Commit + push plan\ndocs/plans/PROJ-123.md", fillcolor="#dbeafe", color="#2563eb"];
+    PT [label="4 · Next open part p\nimplement + tests", fillcolor="#dbeafe", color="#2563eb"];
+    PG1 [label="part gates pass?", shape=diamond, fillcolor="#ffffff"];
+    PF1 [label="Agent fixes", fillcolor="#ede9fe", color="#7c3aed"];
+    WIP [label="Save stopped step, push WIP\n(secret found: discard part)\ncontinue next round", fillcolor="#fee2e2", color="#dc2626"];
+    CP [label="Commit + push part p", fillcolor="#dbeafe", color="#2563eb"];
+    MP [label="more parts?", shape=diamond, fillcolor="#ffffff"];
+  }
+
+  subgraph cluster_r2 {
+    tooltip="Improve · all parts done"; label="Improve · all parts done"; style="rounded,filled"; fillcolor="#f0fdf4"; color="#86efac"; fontsize=11;
+    LK [label="1 · Look up ticket's branch\nin state store · checkout + pull", fillcolor="#dcfce7", color="#16a34a"];
+    GL [label="/goal: fix open findings\nimprove code, tests, optimizations\ntarget diff coverage ~98% (soft)\nhard cap: budget + timeout", fillcolor="#dcfce7", color="#16a34a"];
+    TP [label="gates pass?", shape=diamond, fillcolor="#ffffff"];
+    DS [label="Discard local changes\nlog, retry next round", fillcolor="#fee2e2", color="#dc2626"];
+  }
+
+  subgraph cluster_bc {
+    tooltip="Branch check"; label="Branch check · V₁ after build · V₂ after improve"; style="rounded,filled"; fillcolor="#faf5ff"; color="#c4b5fd"; fontsize=11;
+    C   [group=spine, label="Branch check v\nreview diff vs base branch\nsave findings (failed = blocker)", fillcolor="#ede9fe", color="#7c3aed"];
+    FD  [group=spine, label="findings?", shape=diamond, fillcolor="#ffffff"];
+    F   [group=spine, label="Fix comments + tests", fillcolor="#ede9fe", color="#7c3aed"];
+    VV  [group=spine, label="v < V ?", shape=diamond, fillcolor="#ffffff"];
+    PG  [group=spine, ordering=out, label="gates pass?", shape=diamond, fillcolor="#ffffff"];
+    PF  [label="Agent fixes", fillcolor="#ede9fe", color="#7c3aed"];
+    DF  [label="Drop fix commits\npush last good state\nkeep findings open, log", fillcolor="#fee2e2", color="#dc2626"];
+    PU  [group=spine, label="Commit + push\nto ticket branch", fillcolor="#ede9fe", color="#7c3aed"];
+  }
+
+  subgraph cluster_last {
+    tooltip="Ticket status · end of every round"; label="Ticket status · end of every round"; style="rounded,filled"; fillcolor="#fffbeb"; color="#fcd34d"; fontsize=11;
+    LS [group=spine, label="pushed branch: all parts done,\ngates pass, no open\nblocker / major finding?", shape=diamond, fillcolor="#ffffff"];
+    RY [group=spine, label="Mark ticket READY\n(latest round wins)", fillcolor="#fef3c7", color="#d97706"];
+    FL [label="Mark ticket FAILED\nlog reason", fillcolor="#fee2e2", color="#dc2626"];
+  }
+  NX [group=spine, label="next ticket"];
+
+  // ---------- Final step ----------
+  CFT [group=spine, label="Tracker comment on tickets not READY\nreason + link to log"];
+  RDY [group=spine, ordering=out, label="any READY\nticket?", shape=diamond, fillcolor="#ffffff"];
+  NOPR [label="No PR\nreport, end run", fillcolor="#fee2e2", color="#dc2626"];
+
+  subgraph cluster_final {
+    label="Final step · merge READY tickets into epic branch in startup order · local stack runs ONCE"; tooltip="Final step · merge READY tickets into the epic branch"; style="rounded,filled"; fillcolor="#ecfeff"; color="#67e8f9"; fontsize=11;
+    EB  [group=spine, label="Create epic branch (reuse on resume)\nepic/PROJ-100-name\nfrom base branch", fillcolor="#cffafe", color="#0891b2"];
+    UPS [group=spine, label="Start local stack once\nDB, queues, services", fillcolor="#cffafe", color="#0891b2"];
+    STK [group=spine, ordering=out, label="stack healthy?", shape=diamond, fillcolor="#ffffff"];
+    STOPS [label="STOP, remove stack\nkeep READY, resume later", fillcolor="#fee2e2", color="#dc2626"];
+    UP  [group=spine, label="Take next READY ticket (startup order)\nits branch from state store\nupdate from epic branch", fillcolor="#cffafe", color="#0891b2"];
+    CF  [group=spine, ordering=out, label="conflicts?", shape=diamond, fillcolor="#ffffff"];
+    RS  [label="Agent resolves conflicts\nuses both plan files · hotspot", fillcolor="#ede9fe", color="#7c3aed"];
+    TS  [group=spine, ordering=out, label="no conflicts left,\ngates pass?", shape=diamond, fillcolor="#ffffff"];
+    FX  [label="Agent fixes\nhotspot", fillcolor="#ede9fe", color="#7c3aed"];
+    SK  [label="Skip ticket, log\ntracker comment: reason", fillcolor="#fee2e2", color="#dc2626"];
+    SQ  [group=spine, label="Squash-merge into epic (local)\ndelete docs/plans/PROJ-123.md\n1 commit: PROJ-123: title", fillcolor="#cffafe", color="#0891b2"];
+    RDP [group=spine, label="Reset stack data\nredeploy app on stack", fillcolor="#cffafe", color="#0891b2"];
+    SM  [group=spine, ordering=out, label="gates + smoke + ticket\nintegration tests green?", shape=diamond, fillcolor="#ffffff"];
+    SF  [label="Agent fixes, amended into\nticket commit · hotspot", fillcolor="#ede9fe", color="#7c3aed"];
+    RV  [label="Reset epic branch locally\ndrop ticket commit, log\ntracker comment: reason", fillcolor="#fee2e2", color="#dc2626"];
+    PE  [group=spine, label="Push epic branch", fillcolor="#cffafe", color="#0891b2"];
+    JN  [group=spine, label="Tracker comment:\nmerged, ready for review", fillcolor="#cffafe", color="#0891b2"];
+    MR  [group=spine, label="more READY\ntickets?", shape=diamond, fillcolor="#ffffff"];
+  }
+
+  subgraph cluster_finish {
+    label="Finish · full integration test · ONE PR · cleanup"; tooltip="Finish · full integration test, one PR, cleanup"; style="rounded,filled"; fillcolor="#eef2ff"; color="#818cf8"; fontsize=11;
+    MG  [group=spine, ordering=out, label="≥ 1 ticket\nmerged?", shape=diamond, fillcolor="#ffffff"];
+    NOM [label="No PR, report\nremove local stack", fillcolor="#fee2e2", color="#dc2626"];
+    XT  [group=spine, label="Agent writes cross-ticket\nintegration tests, commit", fillcolor="#ede9fe", color="#7c3aed"];
+    RDE [group=spine, label="Reset stack data\nredeploy epic branch", fillcolor="#e0e7ff", color="#4f46e5"];
+    IT  [group=spine, ordering=out, label="gates + full integration\nsuite + cross-ticket\ntests green?", shape=diamond, fillcolor="#ffffff"];
+    IF  [label="Agent fixes, separate commit\ngit bisect finds ticket\nhotspot", fillcolor="#ede9fe", color="#7c3aed"];
+    PR  [group=spine, label="Push + open ONE PR\nepic → base branch\nreview guide, hotspots first", fillcolor="#e0e7ff", color="#4f46e5"];
+    PRD [label="Push + open ONE PR as DRAFT\nfailures at the top", fillcolor="#fee2e2", color="#dc2626"];
+    TD  [group=spine, label="Stop + remove local stack\n(always, also on errors)", fillcolor="#e0e7ff", color="#4f46e5"];
+    HU  [group=spine, label="Human reviews +\nmerges to base branch", style="rounded,filled,bold", fillcolor="#fde68a", color="#b45309"];
+  }
+
+  // ---------- main flow ----------
+  edge [color="#111827", penwidth=2.8];
+  S0 -> VAL; VAL -> S1 [xlabel="yes "]; S1 -> IC; IC -> AC [xlabel="no "]; AC -> S2 [xlabel="no "]; S2 -> RD;
+  RD -> TK [xlabel="yes "]; TK -> W [xlabel="yes "]; W -> B1 [xlabel="no "];
+  B1 -> PL -> PC -> PT -> PG1; PG1 -> CP [xlabel="yes "]; CP -> MP; MP -> C [xlabel="no · v = 1 "];
+  LK -> GL -> TP;
+  C -> FD; FD -> F [xlabel="yes "]; F -> VV; VV -> PG [xlabel="no "]; PG -> PF [xlabel="no, attempt < K ", color="#2563eb", penwidth=1.6, style=dashed]; PG -> PU [xlabel="yes "]; PU -> LS;
+  LS -> RY [xlabel="yes "]; RY -> NX;
+  CFT -> RDY; RDY -> EB [xlabel="yes "];
+  EB -> UPS -> STK; STK -> UP [xlabel="yes "]; UP -> CF;
+  CF -> RS [xlabel="yes ", color="#475569", penwidth=1.4, tailport=w]; CF -> TS [xlabel="no "];
+  TS -> FX [xlabel="no, attempt < K ", color="#2563eb", penwidth=1.6, style=dashed, tailport=w]; TS -> SQ [xlabel="yes "]; TS -> SK [xlabel="no, K reached ", color="#dc2626", penwidth=1.4, tailport=e];
+  SQ -> RDP -> SM;
+  SM -> SF [xlabel="no, attempt < K ", color="#2563eb", penwidth=1.6, style=dashed, tailport=w]; SM -> PE [xlabel="yes "]; SM -> RV [xlabel="no, K reached ", color="#dc2626", penwidth=1.4, tailport=e];
+  PE -> JN; JN -> MR;
+  MR -> MG [xlabel="no "]; MG -> XT [xlabel="yes "]; XT -> RDE -> IT; MG -> NOM [xlabel="no ", color="#dc2626", penwidth=1.4]; IT -> IF [xlabel="no, attempt < K ", color="#2563eb", penwidth=1.6, style=dashed]; IT -> PR [xlabel="yes "]; PR -> TD; TD -> HU;
+
+  // ---------- alternative branches ----------
+  edge [color="#475569", penwidth=1.4, style=solid];
+  W -> LK [xlabel="yes "]; TP -> C [xlabel="yes · v = 1 "]; 
+  FD -> PG [xlabel="no, stop early "];
+  RS -> TS;
+  RD -> CFT [xlabel="rounds\nor budget\nused up ", weight=0, tailport=e];
+  TK -> RN [xlabel="none left ", tailport=w];
+
+  // ---------- repeats / loop backs ----------
+  edge [color="#2563eb", penwidth=1.6, style=dashed];
+  MP -> PT [xlabel="yes "];
+  PG1 -> PF1 [xlabel="no, attempt < K "]; PF1 -> PG1;
+  VV -> C [xlabel="yes, v + 1 "];
+  PF -> PG;
+  RN -> RD [headport=w];
+  NX -> RD [xlabel="next ticket ", tailport=e, headport=se];
+  FX -> TS [constraint=false];
+  RDP -> SF [dir=back, tailport=w];
+  MR -> UP [xlabel="yes, next ticket ", tailport=e, headport=e, constraint=false];
+  RDE -> IF [dir=back, tailport=w];
+
+  // ---------- failure / skip ----------
+  edge [color="#dc2626", penwidth=1.4, style=solid];
+  VAL -> STOP0 [xlabel="no "];
+  IC -> STOP1 [xlabel="yes "]; AC -> STOP2 [xlabel="yes "];
+  PG1 -> WIP [xlabel="no, K reached "]; WIP -> LS;
+  TP -> DS [xlabel="no "]; DS -> LS;
+  PG -> DF [xlabel="no, K reached "]; DF -> LS;
+  LS -> FL [xlabel="no ", tailport=e]; FL -> NX [headport=ne];
+  RDY -> NOPR [xlabel="no ", tailport=w];
+  SK -> MR [headport=ne, weight=8];
+  RV -> MR [headport=n];
+  STK -> STOPS [xlabel="no, K reached ", tailport=e];
+  PL -> WIP [xlabel="failed K times ", constraint=false, tailport=e];
+  IT -> PRD [xlabel="no, K reached "]; PRD -> TD;
+
+  // ---------- state store ----------
+  edge [color="#94a3b8", penwidth=1.1, style=dotted, arrowhead=none];
+  S2 -> ST [xlabel="save ", constraint=false];
+
+  // ---------- layout helpers (invisible) ----------
+  edge [style=invis, arrowhead=normal];
+  NX -> CFT [weight=50]; CFT -> RDY [weight=50];
+  SPX [group=spine, style=invis, label="", width=0.1, height=0.1];
+  { rank=same; B1; SPX; LK; }
+  LK -> SPX -> B1;
+  W -> SPX [weight=50]; SPX -> C [weight=50];
+  WIP -> C [weight=0];
+  { rank=same; WIP; DS; }  PG -> PU [weight=300]; VV -> PG [weight=300];
+  S2 -> RD [weight=50]; AC -> S2 [weight=50]; PU -> LS [weight=50]; RDY -> EB [weight=50]; MR -> MG [weight=50]; MG -> XT [weight=50]; XT -> RDE [weight=50]; RDE -> IT [weight=50]; RDY -> EB [weight=100];
+  KEY -> S0 [weight=100];
+
+  edge [style=invis]; LS -> RY [weight=200]; RY -> NX [weight=200]; NX -> CFT [weight=200];
+  SM -> PE [weight=200]; PE -> JN [weight=200]; JN -> MR [weight=200]; MR -> MG [weight=200];
+}

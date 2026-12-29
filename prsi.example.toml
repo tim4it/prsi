@@ -1,0 +1,44 @@
+# Copy to prsi.toml and adjust. Credentials never go in here; they come from environment variables.
+
+[project]
+repo = "/path/to/your/repo"       # git repository the agents work in
+base_branch = "main"
+
+[loop]
+rounds = 6                        # R
+checks_after_build = 2            # V1
+checks_after_improve = 1          # V2
+max_attempts = 3                  # K, per gate and per agent step
+
+[coverage]                        # diff coverage in percent
+target_build = 95                 # goal written in the prompt
+target_improve = 98
+gate = 95                         # hard minimum
+
+[budget]
+run_usd = 100.0                   # whole run
+call_usd = 5.0                    # one Claude call
+final_reserve = 0.25              # share of run_usd kept for the final step
+call_timeout_s = 3600
+
+[models.opus]                     # Claude Agent SDK
+model = "claude-opus-5-6"
+effort = "high"
+
+[models.local]                    # Pi; the model must be in ~/.pi/agent/models.json
+model = "vllm/muse"
+thinking = "high"
+
+[commands]                        # exit code 0 = pass; $base and $gate are filled in
+test = "pytest -q"
+diff_coverage = "diff-cover coverage.xml --compare-branch=$base --fail-under=$gate"
+total_coverage = "coverage report --format=total"      # prints one number
+secret_scan = "gitleaks git --log-opts=$base..HEAD"
+
+[stack]                           # local stack, used only in the final step
+up = "docker compose up -d --wait"
+reset = "./scripts/reset-data.sh"
+deploy = "docker compose up -d --build --wait app"
+smoke = "pytest -q -m smoke"
+integration = "pytest -q -m integration"
+down = "docker compose down -v"

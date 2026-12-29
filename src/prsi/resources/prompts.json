@@ -1,0 +1,10 @@
+{
+  "dependencies":       {"agent": "opus",  "file": "dependencies.md", "read_only": true, "schema": "dependencies.json"},
+  "plan":               {"agent": "opus",  "file": "plan.md", "read_only": true, "schema": "plan.json"},
+  "implement":          {"agent": "local", "file": "implement.md"},
+  "fix":                {"agent": "local", "file": "fix.md"},
+  "improve":            {"agent": "opus",  "file": "improve.md", "goal": true},
+  "review":             {"agent": "opus",  "file": "review.md", "read_only": true, "schema": "review.json"},
+  "resolve_conflicts":  {"agent": "opus",  "file": "resolve_conflicts.md"},
+  "cross_ticket_tests": {"agent": "opus",  "file": "cross_ticket_tests.md"}
+}

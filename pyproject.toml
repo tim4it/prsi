@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prsi"
+version = "0.1.0.dev0"
+description = "Works through the tickets of an epic with coding agents and opens one pull request"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["claude-agent-sdk==0.2.205", "run-pi"]
+
+[project.scripts]
+prsi = "prsi.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+run-pi = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/prsi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages/run-pi/tests"]
+addopts = "--import-mode=importlib"
